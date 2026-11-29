@@ -1,27 +1,28 @@
-const ClickEngine = (() => {
-  const state = { active: false, interval: null };
-
-  const orchestrator = {
-    start: (target, delay = 100) => {
-      if (state.active) return;
-      state.active = true;
-      state.interval = setInterval(() => {
-        const event = new MouseEvent('click', { view: window, bubbles: true, cancelable: true });
-        target.dispatchEvent(event);
-      }, delay);
-    },
-    stop: () => {
-      clearInterval(state.interval);
-      state.active = false;
+const attempt = async (fn, limit = 3, delay = 1000) => {
+  let lastError;
+  for (let i = 0; i < limit; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      if (i < limit - 1) {
+        await new Promise(r => setTimeout(r, delay * Math.pow(2, i)));
+      }
     }
-  };
-
-  return Object.freeze(orchestrator);
-})();
-
-const InputSanitizer = {
-  forcePositive: (val) => Math.max(1, parseInt(val) || 100),
-  isElement: (el) => el instanceof HTMLElement
+  }
+  throw lastError;
 };
 
-export { ClickEngine, InputSanitizer };
+const networkPulse = async (url, options = {}) => {
+  const fetcher = () => fetch(url, {
+    ...options,
+    headers: { 'X-Tedious-Utils-Mode': 'autoclicker', ...options.headers }
+  }).then(async res => {
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  });
+
+  return await attempt(fetcher);
+};
+
+export { attempt, networkPulse };
