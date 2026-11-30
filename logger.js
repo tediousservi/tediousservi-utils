@@ -1,33 +1,26 @@
-const fs = require('fs');
-const path = require('path');
-const os = require('os');
+const chalk = require('chalk');
 
-const LOG_DIR = path.join(__dirname, 'logs');
-const MAX_SIZE = 1024 * 1024 * 5;
-
-if (!fs.existsSync(LOG_DIR)) fs.mkdirSync(LOG_DIR);
-
-const getLogPath = () => path.join(LOG_DIR, 'tedious.log');
-
-const rotate = () => {
-  const p = getLogPath();
-  if (fs.existsSync(p) && fs.statSync(p).size > MAX_SIZE) {
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-    fs.renameSync(p, path.join(LOG_DIR, `tedious-${timestamp}.log`));
-  }
+const LEVELS = {
+  INFO: { color: 'blue', tag: '[LOG]' },
+  WARN: { color: 'yellow', tag: '[WARN]' },
+  ERROR: { color: 'red', tag: '[FAIL]' },
+  CLICK: { color: 'magenta', tag: '[CLICK]' }
 };
 
-const logger = {
-  info: (msg) => {
-    rotate();
-    const entry = `[${new Date().toISOString()}] INFO: ${msg}${os.EOL}`;
-    fs.appendFileSync(getLogPath(), entry);
-  },
-  error: (err) => {
-    rotate();
-    const entry = `[${new Date().toISOString()}] ERROR: ${err.stack || err}${os.EOL}`;
-    fs.appendFileSync(getLogPath(), entry);
+class Logger {
+  constructor(scope = 'core') {
+    this.scope = scope.toUpperCase();
   }
-};
 
-module.exports = logger;
+  #format(level, message) {
+    const meta = LEVELS[level];
+    return `${chalk.gray(new Date().toLocaleTimeString())} ${chalk[meta.color](meta.tag)} ${chalk.white(`[${this.scope}]`)} ${message}`;
+  }
+
+  info(msg) { console.log(this.#format('INFO', msg)); }
+  warn(msg) { console.warn(this.#format('WARN', msg)); }
+  error(msg) { console.error(this.#format('ERROR', msg)); }
+  click(coords) { console.log(this.#format('CLICK', `target: ${coords.x},${coords.y}`)); }
+}
+
+module.exports = Logger;
