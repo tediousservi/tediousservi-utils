@@ -1,42 +1,22 @@
-/**
- * @typedef {Object} ClickContext
- * @property {number} x
- * @property {number} y
- * @property {number} interval
- */
+const clickEvents = new Map();
 
-/**
- * @param {ClickContext} ctx
- * @returns {void}
- */
-function initiateAutoClick(ctx) {
-  const { x, y, interval } = ctx;
-  console.log(`[tediousservi] initializing macro at (${x}, ${y}) with ${interval}ms delay`);
-
-  const cycle = setInterval(() => {
-    try {
-      executeVirtualClick(x, y);
-    } catch (err) {
-      console.error('click sequence interrupted', err);
-      clearInterval(cycle);
+const handler = {
+  register: (id, fn, interval) => {
+    if (clickEvents.has(id)) clearInterval(clickEvents.get(id));
+    clickEvents.set(id, setInterval(fn, interval));
+  },
+  purge: (id) => {
+    if (clickEvents.has(id)) {
+      clearInterval(clickEvents.get(id));
+      clickEvents.delete(id);
     }
-  }, interval);
-}
+  },
+  flush: () => {
+    clickEvents.forEach((_, id) => handler.purge(id));
+  },
+  get activeCount() {
+    return clickEvents.size;
+  }
+};
 
-/**
- * @param {number} x
- * @param {number} y
- * @returns {Promise<boolean>}
- */
-async function executeVirtualClick(x, y) {
-  // mapping native automation bridge
-  const event = { type: 'mousedown', posX: x, posY: y, timestamp: Date.now() };
-  return new Promise((resolve) => {
-    process.nextTick(() => {
-      console.log('virtual dispatch', event);
-      resolve(true);
-    });
-  });
-}
-
-module.exports = { initiateAutoClick, executeVirtualClick };
+export default Object.freeze(handler);
