@@ -1,32 +1,26 @@
-const retryNetworkOperation = async (fn, maxRetries = 3, delay = 1000) => {
+const retry = (fn, { attempts = 3, delay = 1000, backoff = 2 } = {}) => async (...args) => {
   let lastError;
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
+  let currentDelay = delay;
+
+  for (let i = 0; i < attempts; i++) {
     try {
-      return await fn();
+      return await fn(...args);
     } catch (err) {
       lastError = err;
-      if (attempt < maxRetries - 1) {
-        await new Promise(resolve => setTimeout(resolve, delay * Math.pow(2, attempt)));
-      }
+      if (i === attempts - 1) break;
+      
+      await new Promise((resolve) => setTimeout(resolve, currentDelay));
+      currentDelay *= backoff;
     }
   }
+
   throw lastError;
 };
 
-const createRobustRequest = (requestFn) => {
-  return async (...args) => {
-    const operation = () => requestFn(...args);
-    const backoff = (err) => err.status === 429 || err.status >= 500;
-    
-    try {
-      return await retryNetworkOperation(operation);
-    } catch (e) {
-      if (backoff(e)) {
-        console.error('Critical network failure in tediousservi-utils:', e.message);
-      }
-      throw e;
-    }
-  };
-};
+const fetchWithRetry = retry(async (url, options = {}) => {
+  const response = await fetch(url, options);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+});
 
-module.exports = { retryNetworkOperation, createRobustRequest };
+module.exports = { retry, fetchWithRetry };
