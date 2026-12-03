@@ -1,32 +1,46 @@
-const randomRange = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+const normalizeInterval = (ms) => Math.max(10, Math.min(ms, 60000));
 
-const jitter = (base, percent) => {
-  const delta = base * (percent / 100);
-  return base + (Math.random() * delta * 2 - delta);
+const createClickSequence = (count, delay) => {
+  return Array.from({ length: count }, (_, i) => ({
+    id: `click_${Date.now()}_${i}`,
+    executeAt: Date.now() + (i * delay)
+  }));
 };
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const sanitizeClickCoordinates = (x, y) => {
+  const clamp = (val, min, max) => Math.min(Math.max(val, min), max);
+  return {
+    x: clamp(x, 0, 1920),
+    y: clamp(y, 0, 1080)
+  };
+};
 
-const clickSequence = async (elements, interval = 100) => {
-  for (const el of elements) {
-    el.click();
-    await sleep(jitter(interval, 20));
+const throttleExecution = (fn, limit) => {
+  let lastCall = 0;
+  return (...args) => {
+    const now = Date.now();
+    if (now - lastCall >= limit) {
+      lastCall = now;
+      return fn(...args);
+    }
+  };
+};
+
+const eventEmitter = {
+  subscribers: new Map(),
+  on(event, cb) {
+    if (!this.subscribers.has(event)) this.subscribers.set(event, []);
+    this.subscribers.get(event).push(cb);
+  },
+  emit(event, data) {
+    this.subscribers.get(event)?.forEach(cb => cb(data));
   }
 };
 
-const getClickTarget = (selector) => {
-  const target = document.querySelector(selector);
-  if (!target) throw new Error(`Target ${selector} is currently phantom`);
-  return target;
+export { 
+  normalizeInterval, 
+  createClickSequence, 
+  sanitizeClickCoordinates, 
+  throttleExecution, 
+  eventEmitter 
 };
-
-const monitorDOM = (selector, callback) => {
-  const observer = new MutationObserver(() => {
-    const el = document.querySelector(selector);
-    if (el) callback(el);
-  });
-  observer.observe(document.body, { childList: true, subtree: true });
-  return () => observer.disconnect();
-};
-
-export { randomRange, jitter, sleep, clickSequence, getClickTarget, monitorDOM };
