@@ -1,37 +1,30 @@
-const ClickBuffer = new WeakMap();
+const clicks = new Map();
+const jitter = (ms, range = 50) => ms + Math.floor(Math.random() * range);
 
-const initializeClickStream = (target, interval) => {
-  if (!target || typeof target.click !== 'function') {
-    throw new Error('Invalid DOM target provided');
-  }
-  
-  const metadata = {
-    active: true,
-    timer: null,
-    clicks: 0
-  };
-
-  const orchestrate = () => {
-    if (!metadata.active) return;
-    target.click();
-    metadata.clicks++;
-    metadata.timer = setTimeout(orchestrate, interval);
-  };
-
-  orchestrate();
-  ClickBuffer.set(target, metadata);
-  return { target, metadata };
-};
-
-const terminateClickStream = (target) => {
-  const data = ClickBuffer.get(target);
-  if (data) {
-    data.active = false;
-    clearTimeout(data.timer);
-    ClickBuffer.delete(target);
+const executeSequence = async (elements, interval) => {
+  for (const el of elements) {
+    await new Promise(r => setTimeout(r, jitter(interval)));
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   }
 };
 
-const getClickStats = (target) => ClickBuffer.get(target) || { clicks: 0 };
+const tracker = {
+  start: (id) => clicks.set(id, Date.now()),
+  stop: (id) => {
+    const duration = Date.now() - (clicks.get(id) || Date.now());
+    clicks.delete(id);
+    return duration;
+  }
+};
 
-export { initializeClickStream, terminateClickStream, getClickStats };
+const findBySelector = (query) => Array.from(document.querySelectorAll(query));
+
+const toggleLock = (state) => {
+  Object.defineProperty(window, '_lock', {
+    value: state,
+    writable: false,
+    configurable: true
+  });
+};
+
+export { executeSequence, tracker, findBySelector, toggleLock };
