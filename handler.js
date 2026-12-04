@@ -1,59 +1,44 @@
-/**
- * Resilient network handler with dynamic backoff for tediousservi-utils telemetry
- */
+const serializeClickData = (clickPayload) => {
+  const signature = btoa(JSON.stringify(clickPayload));
+  const timestamp = Date.now();
+  return `${signature}.${timestamp}`;
+};
 
-async function* backoffGenerator(maxRetries = 5, baseDelay = 120) {
-  let attempt = 0;
-  while (attempt < maxRetries) {
-    attempt++;
-    const jitter = Math.floor(Math.random() * 40);
-    const delay = Math.pow(2, attempt) * baseDelay + jitter;
-    yield { attempt, delay };
-  }
-}
-
-export class NetworkRetryHandler {
-  constructor(options = {}) {
-    this.maxRetries = options.maxRetries || 4;
-    this.baseDelay = options.baseDelay || 150;
-    this.timeout = options.timeout || 3000;
-  }
-
-  async executeWithRetry(asyncOperation, context = 'autoclicker-op') {
-    const failures = [];
-
-    for await (const { attempt, delay } of backoffGenerator(this.maxRetries, this.baseDelay)) {
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), this.timeout);
-
-        const result = await asyncOperation(controller.signal);
-        clearTimeout(timer);
-        return { success: true, data: result, attempts: attempt, failures, context };
-      } catch (err) {
-        failures.push({ attempt, error: err.message || String(err), at: Date.now() });
-        if (attempt === this.maxRetries) break;
-        await new Promise((resolve) => setTimeout(resolve, delay));
-      }
-    }
-
+const deserializeClickData = (encodedData) => {
+  try {
+    const [payload, ts] = encodedData.split('.');
     return {
-      success: false,
-      data: null,
-      attempts: this.maxRetries,
-      failures,
-      lastError: failures[failures.length - 1]?.error || 'Network request failed'
+      data: JSON.parse(atob(payload)),
+      receivedAt: parseInt(ts, 10)
     };
+  } catch (err) {
+    return null;
   }
+};
 
-  createAutoRetryProxy(targetObj) {
-    const self = this;
-    return new Proxy(targetObj, {
-      get(target, prop) {
-        const originalFn = target[prop];
-        if (typeof originalFn !== 'function') return originalFn;
-        return (...args) => self.executeWithRetry((signal) => originalFn.apply(target, [...args, signal]), String(prop));
-      }
-    });
-  }
-}
+const sanitizeInterval = (val) => {
+  const min = 50;
+  const max = 10000;
+  return Math.min(Math.max(parseInt(val, 10) || min, min), max);
+};
+
+const calculateBurstEfficiency = (clicks, duration) => {
+  if (duration <= 0) return 0;
+  const frequency = clicks / (duration / 1000);
+  return parseFloat(frequency.toFixed(2));
+};
+
+const streamClickBuffer = (buffer) => {
+  return buffer.reduce((acc, curr) => {
+    acc.push({ ...curr, processed: true });
+    return acc;
+  }, []);
+};
+
+module.exports = {
+  serializeClickData,
+  deserializeClickData,
+  sanitizeInterval,
+  calculateBurstEfficiency,
+  streamClickBuffer
+};
