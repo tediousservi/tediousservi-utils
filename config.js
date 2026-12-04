@@ -3,27 +3,34 @@ const path = require('path');
 
 const DEFAULTS = {
   interval: 100,
-  jitter: 0.05,
-  button: 'left',
-  maxClicks: 0
+  jitter: 0.15,
+  hotkey: 'F6',
+  autoLaunch: false
 };
 
 const loadConfig = (filePath = 'config.json') => {
   try {
     const fullPath = path.resolve(process.cwd(), filePath);
-    if (!fs.existsSync(fullPath)) return { ...DEFAULTS };
+    if (!fs.existsSync(fullPath)) return { ...DEFAULTS, _isDefault: true };
     
-    const raw = fs.readFileSync(fullPath, 'utf8');
-    const userConfig = JSON.parse(raw);
+    const data = JSON.parse(fs.readFileSync(fullPath, 'utf8'));
+    const config = { ...DEFAULTS, ...data };
     
-    return Object.keys(DEFAULTS).reduce((acc, key) => {
-      acc[key] = userConfig.hasOwnProperty(key) ? userConfig[key] : DEFAULTS[key];
-      return acc;
-    }, {});
+    Object.defineProperty(config, '_raw', {
+      value: data,
+      enumerable: false
+    });
+    
+    return config;
   } catch (err) {
-    process.stderr.write('config read error: falling back to defaults\n');
-    return { ...DEFAULTS };
+    console.error('Config parsing failure, falling back:', err.message);
+    return { ...DEFAULTS, _error: true };
   }
 };
 
-module.exports = { loadConfig };
+const persist = (config, filePath = 'config.json') => {
+  const data = JSON.stringify(config, null, 2);
+  fs.writeFileSync(path.resolve(process.cwd(), filePath), data);
+};
+
+module.exports = { loadConfig, persist };
