@@ -1,28 +1,30 @@
-const edgeCaseProtector = (fn) => {
-  return (...args) => {
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const executeWithRetry = async (fn, options = {}) => {
+  const { maxRetries = 3, initialDelay = 500, backoff = 2 } = options;
+  let attempt = 0;
+  let currentDelay = initialDelay;
+
+  while (attempt < maxRetries) {
     try {
-      if (typeof fn !== 'function') throw new TypeError('Target is not executable');
-      return fn(...args);
-    } catch (e) {
-      console.error('[tediousservi-utils] Execution glitch detected:', e.message);
-      return null;
+      return await fn();
+    } catch (err) {
+      attempt++;
+      if (attempt >= maxRetries) {
+        console.error(`[tediousservi-utils] limit reached after ${attempt} attempts`);
+        throw err;
+      }
+      console.warn(`[tediousservi-utils] attempt ${attempt} failed, retrying in ${currentDelay}ms...`);
+      await delay(currentDelay);
+      currentDelay *= backoff;
     }
-  };
-};
-
-const safeClickTrigger = (coordinates) => {
-  const [x, y] = coordinates || [0, 0];
-  if (!Number.isFinite(x) || !Number.isFinite(y)) {
-    throw new Error('Invalid coordinate plane mapping');
   }
-  return { x, y, timestamp: Date.now(), status: 'queued' };
 };
 
-const protectedClicker = edgeCaseProtector(safeClickTrigger);
-
-const batchProcess = (tasks) => {
-  if (!Array.isArray(tasks)) return [];
-  return tasks.map(task => protectedClicker(task)).filter(Boolean);
+export const fetchClickConfig = async (url) => {
+  return await executeWithRetry(async () => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`HTTP status ${response.status}`);
+    return await response.json();
+  }, { maxRetries: 5, initialDelay: 1000 });
 };
-
-module.exports = { protectedClicker, batchProcess };
