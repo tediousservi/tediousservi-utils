@@ -1,44 +1,28 @@
-const serializeClickData = (clickPayload) => {
-  const signature = btoa(JSON.stringify(clickPayload));
-  const timestamp = Date.now();
-  return `${signature}.${timestamp}`;
+const edgeCaseProtector = (fn) => {
+  return (...args) => {
+    try {
+      if (typeof fn !== 'function') throw new TypeError('Target is not executable');
+      return fn(...args);
+    } catch (e) {
+      console.error('[tediousservi-utils] Execution glitch detected:', e.message);
+      return null;
+    }
+  };
 };
 
-const deserializeClickData = (encodedData) => {
-  try {
-    const [payload, ts] = encodedData.split('.');
-    return {
-      data: JSON.parse(atob(payload)),
-      receivedAt: parseInt(ts, 10)
-    };
-  } catch (err) {
-    return null;
+const safeClickTrigger = (coordinates) => {
+  const [x, y] = coordinates || [0, 0];
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    throw new Error('Invalid coordinate plane mapping');
   }
+  return { x, y, timestamp: Date.now(), status: 'queued' };
 };
 
-const sanitizeInterval = (val) => {
-  const min = 50;
-  const max = 10000;
-  return Math.min(Math.max(parseInt(val, 10) || min, min), max);
+const protectedClicker = edgeCaseProtector(safeClickTrigger);
+
+const batchProcess = (tasks) => {
+  if (!Array.isArray(tasks)) return [];
+  return tasks.map(task => protectedClicker(task)).filter(Boolean);
 };
 
-const calculateBurstEfficiency = (clicks, duration) => {
-  if (duration <= 0) return 0;
-  const frequency = clicks / (duration / 1000);
-  return parseFloat(frequency.toFixed(2));
-};
-
-const streamClickBuffer = (buffer) => {
-  return buffer.reduce((acc, curr) => {
-    acc.push({ ...curr, processed: true });
-    return acc;
-  }, []);
-};
-
-module.exports = {
-  serializeClickData,
-  deserializeClickData,
-  sanitizeInterval,
-  calculateBurstEfficiency,
-  streamClickBuffer
-};
+module.exports = { protectedClicker, batchProcess };
