@@ -1,30 +1,54 @@
-const clicks = new Map();
-const jitter = (ms, range = 50) => ms + Math.floor(Math.random() * range);
+const CLICK_TYPES = new Set(['left', 'right', 'middle', 'double']);
 
-const executeSequence = async (elements, interval) => {
-  for (const el of elements) {
-    await new Promise(r => setTimeout(r, jitter(interval)));
-    el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+class AutoclickEngine {
+  constructor(options = {}) {
+    this.options = this.sanitize(options);
+    this.clickCount = 0;
   }
-};
 
-const tracker = {
-  start: (id) => clicks.set(id, Date.now()),
-  stop: (id) => {
-    const duration = Date.now() - (clicks.get(id) || Date.now());
-    clicks.delete(id);
-    return duration;
+  sanitize(opts) {
+    return {
+      x: Math.max(0, Math.floor(opts.x || 0)),
+      y: Math.max(0, Math.floor(opts.y || 0)),
+      interval: Math.max(16, Number(opts.interval) || 100),
+      type: CLICK_TYPES.has(opts.type) ? opts.type : 'left',
+      maxClicks: Math.max(1, Number(opts.maxClicks) || Infinity)
+    };
   }
-};
 
-const findBySelector = (query) => Array.from(document.querySelectorAll(query));
+  *loopValidator(instructions) {
+    let count = 0;
+    for (const item of instructions) {
+      if (count >= this.options.maxClicks) break;
 
-const toggleLock = (state) => {
-  Object.defineProperty(window, '_lock', {
-    value: state,
-    writable: false,
-    configurable: true
-  });
-};
+      const hasValidCoords = typeof item?.x === 'number' && typeof item?.y === 'number' 
+        && !Number.isNaN(item.x) && !Number.isNaN(item.y);
+      const hasValidDelay = typeof item?.delay === 'number' && item.delay >= 0;
 
-export { executeSequence, tracker, findBySelector, toggleLock };
+      if (!hasValidCoords || !hasValidDelay) {
+        yield { valid: false, error: 'INVALID_INPUT_PAYLOAD', item };
+        continue;
+      }
+
+      count++;
+      yield { valid: true, item: { x: item.x | 0, y: item.y | 0, delay: item.delay } };
+    }
+  }
+
+  processQueue(queue) {
+    const validated = [];
+    const stream = this.loopValidator(Array.isArray(queue) ? queue : []);
+
+    for (const step of stream) {
+      if (step.valid) {
+        this.clickCount++;
+        validated.push({ ...step.item, id: this.clickCount, timestamp: Date.now() });
+      } else {
+        validated.push(step);
+      }
+    }
+    return validated;
+  }
+}
+
+module.exports = { AutoclickEngine };
