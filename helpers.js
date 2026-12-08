@@ -1,46 +1,30 @@
-const normalizeInterval = (ms) => Math.max(10, Math.min(ms, 60000));
+const fs = require('fs');
+const path = require('path');
 
-const createClickSequence = (count, delay) => {
-  return Array.from({ length: count }, (_, i) => ({
-    id: `click_${Date.now()}_${i}`,
-    executeAt: Date.now() + (i * delay)
-  }));
+const defaults = {
+  interval: 100,
+  jitter: 5,
+  button: 'left',
+  headless: false
 };
 
-const sanitizeClickCoordinates = (x, y) => {
-  const clamp = (val, min, max) => Math.min(Math.max(val, min), max);
-  return {
-    x: clamp(x, 0, 1920),
-    y: clamp(y, 0, 1080)
-  };
-};
-
-const throttleExecution = (fn, limit) => {
-  let lastCall = 0;
-  return (...args) => {
-    const now = Date.now();
-    if (now - lastCall >= limit) {
-      lastCall = now;
-      return fn(...args);
+const merge = (target, source) => {
+  Object.keys(source).forEach(key => {
+    if (source[key] instanceof Object && !Array.isArray(source[key])) {
+      Object.assign(source[key], merge(target[key] || {}, source[key]));
     }
-  };
+  });
+  return { ...target, ...source };
 };
 
-const eventEmitter = {
-  subscribers: new Map(),
-  on(event, cb) {
-    if (!this.subscribers.has(event)) this.subscribers.set(event, []);
-    this.subscribers.get(event).push(cb);
-  },
-  emit(event, data) {
-    this.subscribers.get(event)?.forEach(cb => cb(data));
+const loadConfig = (configPath = 'config.json') => {
+  try {
+    const raw = fs.readFileSync(path.resolve(configPath), 'utf8');
+    const userConfig = JSON.parse(raw);
+    return merge(defaults, userConfig);
+  } catch (err) {
+    return { ...defaults, _warning: 'using defaults due to missing config' };
   }
 };
 
-export { 
-  normalizeInterval, 
-  createClickSequence, 
-  sanitizeClickCoordinates, 
-  throttleExecution, 
-  eventEmitter 
-};
+module.exports = { loadConfig };
