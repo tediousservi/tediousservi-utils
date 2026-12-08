@@ -1,31 +1,28 @@
 const fs = require('fs');
 const path = require('path');
-const zlib = require('zlib');
 
-const LOG_FILE = 'autoclicker.log';
-const MAX_SIZE = 1024 * 1024;
+const LOG_DIR = './logs';
+const MAX_SIZE = 1024 * 1024 * 5;
 
-const rotate = () => {
-  if (fs.existsSync(LOG_FILE) && fs.statSync(LOG_FILE).size > MAX_SIZE) {
-    const timestamp = Date.now();
-    const archive = `${LOG_FILE}.${timestamp}.gz`;
-    const data = fs.readFileSync(LOG_FILE);
-    fs.writeFileSync(archive, zlib.gzipSync(data));
-    fs.truncateSync(LOG_FILE, 0);
+if (!fs.existsSync(LOG_DIR)) fs.mkdirSync(LOG_DIR);
+
+const rotate = (file) => {
+  const timestamp = Date.now();
+  fs.renameSync(file, `${file}.${timestamp}.bak`);
+};
+
+const logger = (message) => {
+  const logPath = path.join(LOG_DIR, 'clicker.log');
+  const entry = `[${new Date().toISOString()}] ${message}\n`;
+  
+  try {
+    if (fs.existsSync(logPath) && fs.statSync(logPath).size > MAX_SIZE) {
+      rotate(logPath);
+    }
+    fs.appendFileSync(logPath, entry);
+  } catch (err) {
+    process.stderr.write(`Logger failure: ${err.message}\n`);
   }
 };
 
-const logger = {
-  info: (msg) => {
-    rotate();
-    const entry = `[${new Date().toISOString()}] INFO: ${msg}\n`;
-    fs.appendFileSync(LOG_FILE, entry);
-  },
-  error: (err) => {
-    rotate();
-    const entry = `[${new Date().toISOString()}] ERROR: ${err.stack || err}\n`;
-    fs.appendFileSync(LOG_FILE, entry);
-  }
-};
-
-module.exports = logger;
+module.exports = { logger };
