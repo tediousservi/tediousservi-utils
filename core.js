@@ -1,54 +1,25 @@
-const CLICK_TYPES = new Set(['left', 'right', 'middle', 'double']);
+const clicks = { count: 0, active: false };
 
-class AutoclickEngine {
-  constructor(options = {}) {
-    this.options = this.sanitize(options);
-    this.clickCount = 0;
-  }
+const mousePulse = (x, y) => {
+  const event = new MouseEvent('click', { clientX: x, clientY: y, bubbles: true });
+  document.elementFromPoint(x, y)?.dispatchEvent(event);
+  clicks.count++;
+  return clicks.count;
+};
 
-  sanitize(opts) {
-    return {
-      x: Math.max(0, Math.floor(opts.x || 0)),
-      y: Math.max(0, Math.floor(opts.y || 0)),
-      interval: Math.max(16, Number(opts.interval) || 100),
-      type: CLICK_TYPES.has(opts.type) ? opts.type : 'left',
-      maxClicks: Math.max(1, Number(opts.maxClicks) || Infinity)
-    };
-  }
+const streamSequence = (coords, interval) => {
+  let i = 0;
+  const handle = setInterval(() => {
+    if (!clicks.active || i >= coords.length) return clearInterval(handle);
+    const { x, y } = coords[i++];
+    mousePulse(x, y);
+  }, interval);
+  return handle;
+};
 
-  *loopValidator(instructions) {
-    let count = 0;
-    for (const item of instructions) {
-      if (count >= this.options.maxClicks) break;
+const syncState = (newState) => {
+  Object.assign(clicks, newState);
+  console.log(`[tediousservi] state update: ${clicks.count} clicks, status ${clicks.active}`);
+};
 
-      const hasValidCoords = typeof item?.x === 'number' && typeof item?.y === 'number' 
-        && !Number.isNaN(item.x) && !Number.isNaN(item.y);
-      const hasValidDelay = typeof item?.delay === 'number' && item.delay >= 0;
-
-      if (!hasValidCoords || !hasValidDelay) {
-        yield { valid: false, error: 'INVALID_INPUT_PAYLOAD', item };
-        continue;
-      }
-
-      count++;
-      yield { valid: true, item: { x: item.x | 0, y: item.y | 0, delay: item.delay } };
-    }
-  }
-
-  processQueue(queue) {
-    const validated = [];
-    const stream = this.loopValidator(Array.isArray(queue) ? queue : []);
-
-    for (const step of stream) {
-      if (step.valid) {
-        this.clickCount++;
-        validated.push({ ...step.item, id: this.clickCount, timestamp: Date.now() });
-      } else {
-        validated.push(step);
-      }
-    }
-    return validated;
-  }
-}
-
-module.exports = { AutoclickEngine };
+export { mousePulse, streamSequence, syncState, clicks };
