@@ -1,30 +1,31 @@
-const fs = require('fs');
-const path = require('path');
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const defaults = {
-  interval: 100,
-  jitter: 5,
-  button: 'left',
-  headless: false
+const clickAt = (x, y) => {
+  const el = document.elementFromPoint(x, y);
+  if (el) el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
 };
 
-const merge = (target, source) => {
-  Object.keys(source).forEach(key => {
-    if (source[key] instanceof Object && !Array.isArray(source[key])) {
-      Object.assign(source[key], merge(target[key] || {}, source[key]));
-    }
-  });
-  return { ...target, ...source };
-};
+const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1) + min);
 
-const loadConfig = (configPath = 'config.json') => {
-  try {
-    const raw = fs.readFileSync(path.resolve(configPath), 'utf8');
-    const userConfig = JSON.parse(raw);
-    return merge(defaults, userConfig);
-  } catch (err) {
-    return { ...defaults, _warning: 'using defaults due to missing config' };
+const jitter = (base, range) => base + randomInt(-range, range);
+
+const repeatAction = async (fn, iterations, interval) => {
+  for (let i = 0; i < iterations; i++) {
+    await fn();
+    await delay(interval);
   }
 };
 
-module.exports = { loadConfig };
+const getCoordinates = (element) => {
+  const rect = element.getBoundingClientRect();
+  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+};
+
+const batchClick = (elements) => {
+  elements.forEach((el) => {
+    const { x, y } = getCoordinates(el);
+    clickAt(x, y);
+  });
+};
+
+export { delay, clickAt, randomInt, jitter, repeatAction, getCoordinates, batchClick };
