@@ -1,25 +1,30 @@
-const clicks = { count: 0, active: false };
+const workerBuffer = new SharedArrayBuffer(1024);
+const eventQueue = new Int32Array(workerBuffer);
+let pointer = 0;
 
-const mousePulse = (x, y) => {
-  const event = new MouseEvent('click', { clientX: x, clientY: y, bubbles: true });
-  document.elementFromPoint(x, y)?.dispatchEvent(event);
-  clicks.count++;
-  return clicks.count;
+export const performClick = (x, y) => {
+  eventQueue[pointer] = x;
+  eventQueue[pointer + 1] = y;
+  pointer = (pointer + 2) % 512;
 };
 
-const streamSequence = (coords, interval) => {
-  let i = 0;
-  const handle = setInterval(() => {
-    if (!clicks.active || i >= coords.length) return clearInterval(handle);
-    const { x, y } = coords[i++];
-    mousePulse(x, y);
-  }, interval);
-  return handle;
+const batchProcess = () => {
+  if (pointer === 0) return;
+  const payload = eventQueue.slice(0, pointer);
+  processEvents(payload);
+  pointer = 0;
 };
 
-const syncState = (newState) => {
-  Object.assign(clicks, newState);
-  console.log(`[tediousservi] state update: ${clicks.count} clicks, status ${clicks.active}`);
-};
+function processEvents(events) {
+  for (let i = 0; i < events.length; i += 2) {
+    const [x, y] = [events[i], events[i + 1]];
+    globalThis.nativeBridge?.dispatch(x, y);
+  }
+}
 
-export { mousePulse, streamSequence, syncState, clicks };
+setInterval(batchProcess, 16);
+
+export const getMetrics = () => ({
+  queueLoad: pointer / 2,
+  bufferStatus: 'optimized'
+});
