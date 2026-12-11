@@ -1,36 +1,61 @@
-const generateJitter = (base, range = 0.15) => base * (1 + (Math.random() - 0.5) * range * 2);
+const RoutineRegistry = Symbol('RoutineRegistry');
 
-const createMouseClicker = (robot) => ({
-  perform: (x, y, delay = 100) => {
-    robot.moveMouse(x, y);
-    robot.mouseClick();
-    return new Promise(resolve => setTimeout(resolve, generateJitter(delay)));
+class ClickRoutineManager {
+  constructor() {
+    this[RoutineRegistry] = new Map();
+    this.counter = 0;
   }
-});
 
-const coordinateMapper = (points) => {
-  let index = 0;
-  return () => points[index++ % points.length];
-};
+  registerJitterRoutine(targetSelector, baseInterval = 100, jitter = 25) {
+    const id = `routine_${++this.counter}_${Date.now()}`;
+    const calculateDelay = () => Math.max(10, baseInterval + (Math.random() * jitter * 2 - jitter));
 
-const validateBounds = (x, y, screen) => 
-  x >= 0 && x <= screen.width && y >= 0 && y <= screen.height;
+    let timerId = null;
+    let active = true;
 
-const debounce = (fn, wait) => {
-  let timeout;
-  return (...args) => {
-    clearTimeout(timeout);
-    timeout = setTimeout(() => fn(...args), wait);
-  };
-};
+    const step = () => {
+      if (!active) return;
+      const target = typeof targetSelector === 'string' 
+        ? document.querySelector(targetSelector) 
+        : targetSelector;
 
-const sleep = (ms) => new Promise(r => setTimeout(r, ms + Math.random() * 50));
+      if (target && typeof target.click === 'function') {
+        target.click();
+      }
 
-module.exports = { 
-  generateJitter, 
-  createMouseClicker, 
-  coordinateMapper, 
-  validateBounds, 
-  debounce, 
-  sleep 
-};
+      timerId = setTimeout(step, calculateDelay());
+    };
+
+    timerId = setTimeout(step, calculateDelay());
+
+    const cleanup = () => {
+      active = false;
+      if (timerId) clearTimeout(timerId);
+      this[RoutineRegistry].delete(id);
+    };
+
+    this[RoutineRegistry].set(id, cleanup);
+    return { id, stop: cleanup };
+  }
+
+  purgeAll() {
+    const routines = Array.from(this[RoutineRegistry].values());
+    routines.forEach(dispose => dispose());
+    this[RoutineRegistry].clear();
+    return routines.length;
+  }
+
+  createTargetProxy(selector, fallback = null) {
+    return new Proxy({}, {
+      get: (_, prop) => {
+        const el = document.querySelector(selector) || fallback;
+        if (!el) return undefined;
+        const value = el[prop];
+        return typeof value === 'function' ? value.bind(el) : value;
+      }
+    });
+  }
+}
+
+const helpers = new ClickRoutineManager();
+module.exports = { ClickRoutineManager, helpers };
