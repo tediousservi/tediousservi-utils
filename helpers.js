@@ -1,31 +1,36 @@
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const generateJitter = (base, range = 0.15) => base * (1 + (Math.random() - 0.5) * range * 2);
 
-const clickAt = (x, y) => {
-  const el = document.elementFromPoint(x, y);
-  if (el) el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
-};
-
-const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1) + min);
-
-const jitter = (base, range) => base + randomInt(-range, range);
-
-const repeatAction = async (fn, iterations, interval) => {
-  for (let i = 0; i < iterations; i++) {
-    await fn();
-    await delay(interval);
+const createMouseClicker = (robot) => ({
+  perform: (x, y, delay = 100) => {
+    robot.moveMouse(x, y);
+    robot.mouseClick();
+    return new Promise(resolve => setTimeout(resolve, generateJitter(delay)));
   }
+});
+
+const coordinateMapper = (points) => {
+  let index = 0;
+  return () => points[index++ % points.length];
 };
 
-const getCoordinates = (element) => {
-  const rect = element.getBoundingClientRect();
-  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+const validateBounds = (x, y, screen) => 
+  x >= 0 && x <= screen.width && y >= 0 && y <= screen.height;
+
+const debounce = (fn, wait) => {
+  let timeout;
+  return (...args) => {
+    clearTimeout(timeout);
+    timeout = setTimeout(() => fn(...args), wait);
+  };
 };
 
-const batchClick = (elements) => {
-  elements.forEach((el) => {
-    const { x, y } = getCoordinates(el);
-    clickAt(x, y);
-  });
-};
+const sleep = (ms) => new Promise(r => setTimeout(r, ms + Math.random() * 50));
 
-export { delay, clickAt, randomInt, jitter, repeatAction, getCoordinates, batchClick };
+module.exports = { 
+  generateJitter, 
+  createMouseClicker, 
+  coordinateMapper, 
+  validateBounds, 
+  debounce, 
+  sleep 
+};
