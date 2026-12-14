@@ -1,36 +1,36 @@
 const fs = require('fs');
 const path = require('path');
 
-const DEFAULTS = {
-  interval: 100,
-  jitter: 0.15,
+const DEFAULTS = Object.freeze({
+  cps: 15,
+  jitter: 3,
   hotkey: 'F6',
-  autoLaunch: false
-};
+  toggleMode: true,
+  soundEnabled: false,
+  targetProcess: 'notepad.exe'
+});
 
-const loadConfig = (filePath = 'config.json') => {
+function loadConfig(customPath) {
+  const target = customPath || path.join(process.cwd(), 'tediousservi.json');
+  let userConfig = {};
+  
   try {
-    const fullPath = path.resolve(process.cwd(), filePath);
-    if (!fs.existsSync(fullPath)) return { ...DEFAULTS, _isDefault: true };
-    
-    const data = JSON.parse(fs.readFileSync(fullPath, 'utf8'));
-    const config = { ...DEFAULTS, ...data };
-    
-    Object.defineProperty(config, '_raw', {
-      value: data,
-      enumerable: false
-    });
-    
-    return config;
+    if (fs.existsSync(target)) {
+      userConfig = JSON.parse(fs.readFileSync(target, 'utf8'));
+    }
   } catch (err) {
-    console.error('Config parsing failure, falling back:', err.message);
-    return { ...DEFAULTS, _error: true };
+    process.emitWarning(`Failed to parse config at ${target}, falling back to defaults: ${err.message}`);
   }
-};
 
-const persist = (config, filePath = 'config.json') => {
-  const data = JSON.stringify(config, null, 2);
-  fs.writeFileSync(path.resolve(process.cwd(), filePath), data);
-};
+  return new Proxy(Object.assign({}, DEFAULTS, userConfig), {
+    set(target, prop, value) {
+      if (!(prop in DEFAULTS)) {
+        throw new TypeError(`Invalid configuration key: ${prop}`);
+      }
+      target[prop] = value;
+      return true;
+    }
+  });
+}
 
-module.exports = { loadConfig, persist };
+module.exports = { loadConfig, DEFAULTS };
