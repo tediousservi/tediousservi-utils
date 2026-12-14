@@ -1,61 +1,36 @@
-const RoutineRegistry = Symbol('RoutineRegistry');
+const jitter = (base, variance = 0.15) => Math.floor(base * (1 + (Math.random() * 2 - 1) * variance));
 
-class ClickRoutineManager {
-  constructor() {
-    this[RoutineRegistry] = new Map();
-    this.counter = 0;
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, jitter(ms)));
+
+const humanCurve = (startX, startY, endX, endY, steps = 10) => {
+  const path = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const bezier = t * t * (3 - 2 * t);
+    const x = startX + (endX - startX) * bezier + (Math.sin(t * Math.PI) * 5);
+    const y = startY + (endY - startY) * bezier + (Math.cos(t * Math.PI) * 5);
+    path.push({ x: Math.round(x), y: Math.round(y) });
   }
+  return path;
+};
 
-  registerJitterRoutine(targetSelector, baseInterval = 100, jitter = 25) {
-    const id = `routine_${++this.counter}_${Date.now()}`;
-    const calculateDelay = () => Math.max(10, baseInterval + (Math.random() * jitter * 2 - jitter));
+const throttleClick = (fn, delay = 50) => {
+  let lastCall = 0;
+  return (...args) => {
+    const now = Date.now();
+    if (now - lastCall >= delay) {
+      lastCall = now;
+      return fn(...args);
+    }
+  };
+};
 
-    let timerId = null;
-    let active = true;
-
-    const step = () => {
-      if (!active) return;
-      const target = typeof targetSelector === 'string' 
-        ? document.querySelector(targetSelector) 
-        : targetSelector;
-
-      if (target && typeof target.click === 'function') {
-        target.click();
-      }
-
-      timerId = setTimeout(step, calculateDelay());
-    };
-
-    timerId = setTimeout(step, calculateDelay());
-
-    const cleanup = () => {
-      active = false;
-      if (timerId) clearTimeout(timerId);
-      this[RoutineRegistry].delete(id);
-    };
-
-    this[RoutineRegistry].set(id, cleanup);
-    return { id, stop: cleanup };
+const entropyPool = {
+  seed: Date.now(),
+  next() {
+    this.seed = (this.seed * 9301 + 49297) % 233280;
+    return this.seed / 233280;
   }
+};
 
-  purgeAll() {
-    const routines = Array.from(this[RoutineRegistry].values());
-    routines.forEach(dispose => dispose());
-    this[RoutineRegistry].clear();
-    return routines.length;
-  }
-
-  createTargetProxy(selector, fallback = null) {
-    return new Proxy({}, {
-      get: (_, prop) => {
-        const el = document.querySelector(selector) || fallback;
-        if (!el) return undefined;
-        const value = el[prop];
-        return typeof value === 'function' ? value.bind(el) : value;
-      }
-    });
-  }
-}
-
-const helpers = new ClickRoutineManager();
-module.exports = { ClickRoutineManager, helpers };
+module.exports = { jitter, sleep, humanCurve, throttleClick, entropyPool };
