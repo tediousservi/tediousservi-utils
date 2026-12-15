@@ -1,36 +1,46 @@
 const fs = require('fs');
 const path = require('path');
 
-const DEFAULTS = Object.freeze({
-  cps: 15,
-  jitter: 3,
-  hotkey: 'F6',
-  toggleMode: true,
-  soundEnabled: false,
-  targetProcess: 'notepad.exe'
-});
+const CONFIG_PATH = path.join(__dirname, 'clicker-config.json');
 
-function loadConfig(customPath) {
-  const target = customPath || path.join(process.cwd(), 'tediousservi.json');
-  let userConfig = {};
-  
-  try {
-    if (fs.existsSync(target)) {
-      userConfig = JSON.parse(fs.readFileSync(target, 'utf8'));
-    }
-  } catch (err) {
-    process.emitWarning(`Failed to parse config at ${target}, falling back to defaults: ${err.message}`);
-  }
+const defaultConfig = {
+    intervalMs: 50,
+    jitter: 5,
+    maxClicks: 10000,
+    safetyStopKey: 'Escape'
+};
 
-  return new Proxy(Object.assign({}, DEFAULTS, userConfig), {
-    set(target, prop, value) {
-      if (!(prop in DEFAULTS)) {
-        throw new TypeError(`Invalid configuration key: ${prop}`);
-      }
-      target[prop] = value;
-      return true;
+function loadConfig() {
+    try {
+        if (!fs.existsSync(CONFIG_PATH)) {
+            fs.writeFileSync(CONFIG_PATH, JSON.stringify(defaultConfig, null, 2));
+            return { ...defaultConfig };
+        },
+        const raw = fs.readFileSync(CONFIG_PATH, 'utf-8');
+        const parsed = JSON.parse(raw);
+        
+        return {
+            intervalMs: Math.max(1, parsed.intervalMs ?? defaultConfig.intervalMs),
+            jitter: Math.max(0, parsed.jitter ?? defaultConfig.jitter),
+            maxClicks: parsed.maxClicks === undefined ? defaultConfig.maxClicks : Math.max(-1, parsed.maxClicks),
+            safetyStopKey: typeof parsed.safetyStopKey === 'string' ? parsed.safetyStopKey : defaultConfig.safetyStopKey
+        };
+    } catch (err) {
+        console.warn('Config corruption detected, falling back to default matrix:', err.message);
+        return { ...defaultConfig };
     }
-  });
 }
 
-module.exports = { loadConfig, DEFAULTS };
+function saveConfig(newConfig) {
+    try {
+        const current = loadConfig();
+        const merged = { ...current, ...newConfig };
+        fs.writeFileSync(CONFIG_PATH, JSON.stringify(merged, null, 2));
+        return true;
+    } catch (err) {
+        console.error('Failed to persist configuration state:', err.message);
+        return false;
+    }
+}
+
+module.exports = { loadConfig, saveConfig };
