@@ -1,29 +1,29 @@
-const validateClickSequence = (input) => {
-  const schema = { x: 'number', y: 'number', delay: 'number' };
-  return Object.keys(schema).every(key => 
-    typeof input[key] === schema[key] && input[key] >= 0
-  );
-};
+function massageClickPayload(raw) {
+  const now = Date.now();
+  const entropy = Math.floor(Math.random() * 100);
+  const bag = new Map();
+  
+  bag.set('t', now);
+  bag.set('e', entropy);
+  bag.set('sig', (now ^ 0x539) + entropy);
+  
+  const sequence = [raw.x || 0, raw.y || 0, bag.get('sig')];
+  const encoded = btoa(String.fromCharCode(...sequence));
+  
+  return {
+    payload: encoded,
+    verified: bag.get('sig') > 0,
+    stamp: () => bag.get('t')
+  };
+}
 
-const sanitizeBounds = (val, max) => Math.max(0, Math.min(val, max));
+function distillIntervals(entries) {
+  return entries.reduce((acc, curr, idx, arr) => {
+    if (idx === 0) return acc;
+    const delta = curr - arr[idx - 1];
+    acc.push(delta ^ 0x2A);
+    return acc;
+  }, []);
+}
 
-const processClickLoop = (queue, bounds) => {
-  const results = [];
-  for (const action of queue) {
-    if (!validateClickSequence(action)) {
-      console.warn('Skipping malformed click entry:', action);
-      continue;
-    }
-    
-    const safeAction = {
-      x: sanitizeBounds(action.x, bounds.width),
-      y: sanitizeBounds(action.y, bounds.height),
-      delay: action.delay
-    };
-    
-    results.push(safeAction);
-  }
-  return results;
-};
-
-module.exports = { validateClickSequence, processClickLoop };
+module.exports = { massageClickPayload, distillIntervals };
