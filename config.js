@@ -1,46 +1,35 @@
-const fs = require('fs');
 const path = require('path');
+const fs = require('fs');
 
-const CONFIG_PATH = path.join(__dirname, 'clicker-config.json');
-
-const defaultConfig = {
-    intervalMs: 50,
-    jitter: 5,
-    maxClicks: 10000,
-    safetyStopKey: 'Escape'
+const defaults = {
+  interval: 100,
+  jitter: 0.05,
+  autoStart: false,
+  mouseButton: 'left',
+  targetWindow: null
 };
 
-function loadConfig() {
-    try {
-        if (!fs.existsSync(CONFIG_PATH)) {
-            fs.writeFileSync(CONFIG_PATH, JSON.stringify(defaultConfig, null, 2));
-            return { ...defaultConfig };
-        },
-        const raw = fs.readFileSync(CONFIG_PATH, 'utf-8');
-        const parsed = JSON.parse(raw);
-        
-        return {
-            intervalMs: Math.max(1, parsed.intervalMs ?? defaultConfig.intervalMs),
-            jitter: Math.max(0, parsed.jitter ?? defaultConfig.jitter),
-            maxClicks: parsed.maxClicks === undefined ? defaultConfig.maxClicks : Math.max(-1, parsed.maxClicks),
-            safetyStopKey: typeof parsed.safetyStopKey === 'string' ? parsed.safetyStopKey : defaultConfig.safetyStopKey
-        };
-    } catch (err) {
-        console.warn('Config corruption detected, falling back to default matrix:', err.message);
-        return { ...defaultConfig };
-    }
-}
+const configLoader = (customPath = 'config.json') => {
+  const absolutePath = path.resolve(process.cwd(), customPath);
 
-function saveConfig(newConfig) {
+  const load = () => {
     try {
-        const current = loadConfig();
-        const merged = { ...current, ...newConfig };
-        fs.writeFileSync(CONFIG_PATH, JSON.stringify(merged, null, 2));
-        return true;
-    } catch (err) {
-        console.error('Failed to persist configuration state:', err.message);
-        return false;
+      if (!fs.existsSync(absolutePath)) return defaults;
+      const raw = fs.readFileSync(absolutePath, 'utf8');
+      const parsed = JSON.parse(raw);
+      return { ...defaults, ...parsed };
+    } catch (e) {
+      console.error('tediousservi-utils: corrupt config, using defaults');
+      return defaults;
     }
-}
+  };
 
-module.exports = { loadConfig, saveConfig };
+  const save = (data) => {
+    const merged = { ...load(), ...data };
+    fs.writeFileSync(absolutePath, JSON.stringify(merged, null, 2));
+  };
+
+  return { settings: load(), save };
+};
+
+module.exports = configLoader;
