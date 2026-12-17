@@ -1,26 +1,25 @@
 const fs = require('fs');
 const path = require('path');
 
-const LOG_FILE = 'autoclicker.log';
+const LOG_DIR = path.join(__dirname, 'logs');
 const MAX_SIZE = 1024 * 512;
 
-const rotate = () => {
-  if (fs.existsSync(LOG_FILE) && fs.statSync(LOG_FILE).size > MAX_SIZE) {
-    const backup = `${LOG_FILE}.${Date.now()}.bak`;
-    fs.renameSync(LOG_FILE, backup);
-  }
+if (!fs.existsSync(LOG_DIR)) fs.mkdirSync(LOG_DIR);
+
+const rotate = (filePath) => {
+  const timestamp = Date.now();
+  fs.renameSync(filePath, `${filePath}.${timestamp}.old`);
 };
 
-const logger = {
-  log: (msg) => {
-    rotate();
-    const entry = `[${new Date().toISOString()}] ${msg}\n`;
-    process.stdout.write(entry);
-    fs.appendFileSync(LOG_FILE, entry);
-  },
-  err: (msg) => {
-    logger.log(`[ERROR] ${msg}`);
+const logger = (message) => {
+  const logPath = path.join(LOG_DIR, 'app.log');
+  const entry = `[${new Date().toISOString()}] ${message}\n`;
+
+  if (fs.existsSync(logPath) && fs.statSync(logPath).size > MAX_SIZE) {
+    rotate(logPath);
   }
+
+  fs.appendFileSync(logPath, entry);
 };
 
 module.exports = logger;
