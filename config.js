@@ -1,35 +1,28 @@
-const path = require('path');
 const fs = require('fs');
+const path = require('path');
 
-const defaults = {
+const DEFAULTS = {
   interval: 100,
   jitter: 0.05,
-  autoStart: false,
-  mouseButton: 'left',
-  targetWindow: null
+  hotkey: 'F6',
+  mode: 'toggle'
 };
 
-const configLoader = (customPath = 'config.json') => {
-  const absolutePath = path.resolve(process.cwd(), customPath);
-
-  const load = () => {
-    try {
-      if (!fs.existsSync(absolutePath)) return defaults;
-      const raw = fs.readFileSync(absolutePath, 'utf8');
-      const parsed = JSON.parse(raw);
-      return { ...defaults, ...parsed };
-    } catch (e) {
-      console.error('tediousservi-utils: corrupt config, using defaults');
-      return defaults;
-    }
-  };
-
-  const save = (data) => {
-    const merged = { ...load(), ...data };
-    fs.writeFileSync(absolutePath, JSON.stringify(merged, null, 2));
-  };
-
-  return { settings: load(), save };
+const loadConfig = (configPath = './settings.json') => {
+  try {
+    const fullPath = path.resolve(configPath);
+    if (!fs.existsSync(fullPath)) return { ...DEFAULTS, _source: 'defaults' };
+    
+    const raw = fs.readFileSync(fullPath, 'utf8');
+    const userConfig = JSON.parse(raw);
+    
+    return Object.entries(DEFAULTS).reduce((acc, [key, val]) => {
+      acc[key] = (userConfig[key] !== undefined) ? userConfig[key] : val;
+      return acc;
+    }, { _source: 'merged' });
+  } catch (err) {
+    return { ...DEFAULTS, _source: 'error_fallback', error: err.message };
+  }
 };
 
-module.exports = configLoader;
+module.exports = { loadConfig };
