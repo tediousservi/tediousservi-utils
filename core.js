@@ -1,30 +1,41 @@
-const serializeClickData = (clickEvents) => {
-  const buffer = new ArrayBuffer(clickEvents.length * 8);
-  const view = new Float64Array(buffer);
-  clickEvents.forEach((event, i) => {
-    view[i] = (event.x << 16) | (event.y & 0xFFFF);
-  });
-  return btoa(String.fromCharCode(...new Uint8Array(buffer)));
-};
+const workerPool = new Map();
+const CLOCK_RESOLUTION = 1;
 
-const deserializeClickData = (base64) => {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  const view = new Float64Array(bytes.buffer);
-  return Array.from(view).map(val => ({
-    x: Math.floor(val / 65536),
-    y: val % 65536
-  }));
-};
+class ClickEngine {
+  constructor() {
+    this.registry = new WeakMap();
+    this.heartbeat = null;
+  }
 
-const createClickPipeline = (sequence) => {
-  const queue = [...sequence];
-  return {
-    next: () => queue.shift() || null,
-    hasPending: () => queue.length > 0,
-    reset: (newSeq) => { queue.length = 0; queue.push(...newSeq); }
-  };
-};
+  warmUp(targets) {
+    targets.forEach(t => {
+      const proxy = { 
+        ts: performance.now(), 
+        exec: t.fn 
+      };
+      this.registry.set(t.el, proxy);
+    });
+  }
 
-export { serializeClickData, deserializeClickData, createClickPipeline };
+  pulse() {
+    const now = performance.now();
+    for (let [el, meta] of this.registry) {
+      if (now - meta.ts >= el.dataset.interval) {
+        meta.exec();
+        meta.ts = now;
+      }
+    }
+    this.heartbeat = requestAnimationFrame(() => this.pulse());
+  }
+
+  initiate() {
+    if (!this.heartbeat) this.pulse();
+  }
+
+  suspend() {
+    cancelAnimationFrame(this.heartbeat);
+    this.heartbeat = null;
+  }
+}
+
+export const engine = new ClickEngine();
